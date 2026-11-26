@@ -75,6 +75,11 @@ export class MenuManager {
    */
   attachButtonEvents(button) {
     button.addEventListener('click', (e) => {
+      // Laisse le navigateur ouvrir le lien dans un nouvel onglet (Cmd/Ctrl/Maj-clic)
+      if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+      // Les entrées du menu contiennent de vrais liens (pour Google) :
+      // on empêche la navigation pour garder l'ouverture en panneau.
+      e.preventDefault();
       e.stopPropagation();
       this.openPanel(button);
     });
