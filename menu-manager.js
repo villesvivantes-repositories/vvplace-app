@@ -194,6 +194,10 @@ export class MenuManager {
       this._urlLock--;
       this._syncUrl();
       this._injectBreadcrumb();
+      // États actifs recalculés à l'arrivée : à l'ouverture directe d'une page,
+      // le bouton du panneau parent peut n'avoir été créé qu'en cours de route
+      // (bouton fantôme), et l'entrée courante restait grisée.
+      this.activeState.refreshStates();
     }
   }
 
@@ -879,8 +883,24 @@ export class MenuManager {
     const current = this.navigationState.current();
     const articleUrl = current ? this._articleUrlFor(current) : null;
     const target = articleUrl || this._baseUrl;
-    if (location.pathname !== target) {
-      history.pushState({ vvMenu: true }, '', target);
+    // Une entrée d'historique par panneau, y compris pour les dossiers sans
+    // page (adresse inchangée, panneau mémorisé dans history.state) : les
+    // boutons précédent / suivant parcourent tout le menu, ex. Nos références.
+    const panel = current || null;
+    const state = { vvMenu: true, panel };
+    const prev = history.state;
+    if (this._popping) {
+      // Retour / avance du navigateur : on corrige l'entrée courante sans en créer
+      if (location.pathname !== target || prev?.panel !== panel) history.replaceState(state, '', target);
+    } else if (location.pathname !== target) {
+      history.pushState(state, '', target);
+    } else if (!prev?.vvMenu) {
+      // Entrée d'origine (chargement de la page) : on l'annote si c'est la page
+      // article elle-même ; sinon on la garde (menu fermé) et on en ajoute une.
+      if (articleUrl && target === this._initialPath) history.replaceState(state, '', target);
+      else if (panel) history.pushState(state, '', target);
+    } else if (prev.panel !== panel) {
+      history.pushState(state, '', target);
     }
     if (target === this._initialPath) {
       document.title = this._initialTitle;
@@ -961,11 +981,24 @@ export class MenuManager {
   /**
    * Boutons précédent / suivant du navigateur
    */
-  _onPopState() {
+  _onPopState(e) {
     const path = location.pathname;
+    const st = e?.state;
+    const go = (panelName) => {
+      this._popping = true;
+      Promise.resolve(this.navigateToPanel(panelName)).finally(() => { this._popping = false; });
+    };
+    // Entrée créée par le menu : on rouvre le panneau mémorisé (dossier ou article)
+    if (st?.vvMenu) {
+      if (st.panel) { go(st.panel); return; }
+      if (path === this._baseUrl) {
+        if (this.menu.classList.contains('is-active')) this.closeMenu(true);
+        return;
+      }
+    }
     if (path.startsWith(this._articlePrefix)) {
       const slug = path.slice(this._articlePrefix.length).split('/')[0];
-      if (slug) { this.navigateToPanel(slug); return; }
+      if (slug) { go(slug); return; }
     }
     if (path === this._baseUrl) {
       if (this.menu.classList.contains('is-active')) this.closeMenu(true);
