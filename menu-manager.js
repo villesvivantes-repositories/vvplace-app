@@ -36,6 +36,16 @@ export class MenuManager {
 
   // Bind handlers réutilisés
   this._onDocumentClick = this._onDocumentClick.bind(this);
+
+  // Adresse de la page (11/12/2026) : quand un panneau article est ouvert, la
+  // barre d'adresse affiche /articles/<slug> (partage, favoris, bouton retour,
+  // statistiques). Menu fermé ou panneau dossier : adresse de départ.
+  this._initialPath = location.pathname;
+  this._initialTitle = document.title;
+  this._baseUrl = this._initialPath.startsWith('/articles/') ? '/' : this._initialPath;
+  this._urlLock = 0;
+  this._onPopState = this._onPopState.bind(this);
+  window.addEventListener('popstate', this._onPopState);
   }
 
   // ==========================================
@@ -163,7 +173,19 @@ export class MenuManager {
    * Navigue directement vers un panel en ouvrant tous ses ancêtres
    * @param {string} targetPanelName - Le data-name du panel cible
    */
-  async navigateToPanel(targetPanelName, { skipAnimation = false } = {}) {
+  async navigateToPanel(targetPanelName, options = {}) {
+    // L'adresse n'est mise à jour qu'une fois arrivé au panneau cible
+    // (pas pour chaque dossier ancêtre ouvert en chemin)
+    this._urlLock++;
+    try {
+      await this._navigateToPanel(targetPanelName, options);
+    } finally {
+      this._urlLock--;
+      this._syncUrl();
+    }
+  }
+
+  async _navigateToPanel(targetPanelName, { skipAnimation = false } = {}) {
     // Construire le chemin complet vers le panel cible
     let ancestorPath = this.buildAncestorPath(targetPanelName);
 
@@ -405,12 +427,14 @@ export class MenuManager {
   // Réinitialiser l'historique et les états actifs immédiatement
   this.navigationState.clear();
   this.activeState.clearAll();
+  this._syncUrl();
         return;
       }
     }
 
     // Si pas de panels ouverts, fermer directement le menu
     this.closeMenuFinal();
+    this._syncUrl();
   }
 
   /**
@@ -580,6 +604,7 @@ export class MenuManager {
     this.showPanel(panelName);
     this.activeState.onOpen(panelName);
     this.updateExitAllButtonsVisibility();
+    this._syncUrl();
   }
 
   /**
@@ -604,6 +629,7 @@ export class MenuManager {
             this._attachEventsInPanel(panel);
             window.richtextImages?.process(panel);
             window.WindowUtils?.enhanceRichTextFigures?.();
+            this._syncUrl();
           }
         });
       }
@@ -758,6 +784,7 @@ export class MenuManager {
 
   this.closePanels(panelsToClose, { animate: true, onComplete: () => this.updateExitAllButtonsVisibility() });
   this.updateExitAllButtonsVisibility();
+  this._syncUrl();
   return true;
   }
 
@@ -809,8 +836,69 @@ export class MenuManager {
   // ==========================================
   // CYCLE DE VIE
   // ==========================================
+  // ==========================================
+  // ADRESSE DE LA PAGE (11/12/2026)
+  // ==========================================
+
+  /**
+   * Adresse de la page article d'un panneau, ou null (panneau dossier).
+   * Panneaux pré-rendus : lien du titre (champ CMS « Lien de la page ») ;
+   * panneaux chargés au clic : présence d'un article => /articles/<data-name>
+   * (le slug de l'article est celui du dossier).
+   */
+  _articleUrlFor(panelName) {
+    const panel = this.getPanel(panelName);
+    if (!panel) return null;
+    const link = panel.querySelector('a.menu_panel_item_title-link[href*="/articles/"]');
+    if (link) {
+      try { return new URL(link.getAttribute('href'), location.origin).pathname; } catch (e) { /* lien invalide */ }
+    }
+    if (panel.querySelector('.menu-article_wrap')) return '/articles/' + panelName;
+    return null;
+  }
+
+  /**
+   * Aligne la barre d'adresse sur le panneau courant (pushState).
+   * Titre de l'onglet : titre SEO d'origine si on revient à l'adresse de
+   * chargement, sinon le titre de l'article.
+   */
+  _syncUrl() {
+    if (this._urlLock || !window.history?.pushState) return;
+    const current = this.navigationState.current();
+    const articleUrl = current ? this._articleUrlFor(current) : null;
+    const target = articleUrl || this._baseUrl;
+    if (location.pathname !== target) {
+      history.pushState({ vvMenu: true }, '', target);
+    }
+    if (target === this._initialPath) {
+      document.title = this._initialTitle;
+    } else if (articleUrl) {
+      const h1 = this.getPanel(current)?.querySelector('.menu-article_title, h1');
+      if (h1?.textContent.trim()) document.title = h1.textContent.trim() + ' | Villes Vivantes';
+    } else if (target === this._baseUrl && this._baseUrl === this._initialPath) {
+      document.title = this._initialTitle;
+    }
+  }
+
+  /**
+   * Boutons précédent / suivant du navigateur
+   */
+  _onPopState() {
+    const path = location.pathname;
+    if (path.startsWith('/articles/')) {
+      const slug = path.split('/')[2];
+      if (slug) { this.navigateToPanel(slug); return; }
+    }
+    if (path === this._baseUrl) {
+      if (this.menu.classList.contains('is-active')) this.closeMenu(true);
+      return;
+    }
+    location.reload();
+  }
+
   destroy() {
     document.removeEventListener('click', this._onDocumentClick);
+    window.removeEventListener('popstate', this._onPopState);
   }
 
 }
