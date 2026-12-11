@@ -645,6 +645,9 @@ export class MenuManager {
             this._attachEventsInPanel(panel);
             window.richtextImages?.process(panel);
             window.WindowUtils?.enhanceRichTextFigures?.();
+            // Les boutons injectés remplacent ceux du panneau : on réapplique
+            // l'entrée active (en noir) et le fil d'Ariane visuel
+            this.activeState.refreshStates();
             this._syncUrl();
           }
         });
