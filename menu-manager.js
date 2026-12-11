@@ -182,6 +182,7 @@ export class MenuManager {
     } finally {
       this._urlLock--;
       this._syncUrl();
+      this._injectBreadcrumb();
     }
   }
 
@@ -878,6 +879,58 @@ export class MenuManager {
     } else if (target === this._baseUrl && this._baseUrl === this._initialPath) {
       document.title = this._initialTitle;
     }
+  }
+
+  /**
+   * Fil d'Ariane en données structurées (BreadcrumbList) sur les pages
+   * article, construit à partir du chemin du menu jusqu'au panneau de
+   * l'article : Accueil › rubrique › (catégorie) › article. Les dossiers
+   * sans page pointent vers leur section du plan du site.
+   */
+  _injectBreadcrumb() {
+    if (!this._initialPath.startsWith('/articles/')) return;
+    if (document.getElementById('vv-breadcrumb-ld')) return;
+    const hist = this.navigationState.history;
+    if (!hist.length || '/articles/' + hist[hist.length - 1] !== this._initialPath) return;
+    const origin = location.origin;
+    const items = [{ name: 'Accueil', item: origin + '/' }];
+    hist.forEach((panelName, i) => {
+      const isLast = i === hist.length - 1;
+      const name = isLast
+        ? (this.getPanel(panelName)?.querySelector('.menu-article_title, h1')?.textContent.trim() || this._panelLabel(panelName))
+        : this._panelLabel(panelName);
+      if (!name) return;
+      items.push({ name, item: isLast ? origin + this._initialPath : this._folderUrl(panelName) });
+    });
+    const ld = {
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: items.map((it, i) => ({ '@type': 'ListItem', position: i + 1, name: it.name, item: it.item }))
+    };
+    const script = document.createElement('script');
+    script.type = 'application/ld+json';
+    script.id = 'vv-breadcrumb-ld';
+    script.textContent = JSON.stringify(ld);
+    document.head.appendChild(script);
+  }
+
+  // Libellé d'un dossier : texte de son entrée de menu, sinon titre de son panneau
+  _panelLabel(panelName) {
+    const btn = this.findButtonByPanelName(panelName);
+    const txt = btn?.querySelector?.('.menu_panel_collection_text:not(.w-condition-invisible)')?.textContent.trim()
+      || (btn && document.contains(btn) ? btn.textContent.trim() : '');
+    if (txt) return txt;
+    return this.getPanel(panelName)?.querySelector('.menu_panel_item_title:not(.w-condition-invisible)')?.textContent.trim() || '';
+  }
+
+  // Adresse d'un dossier : lien du titre de son panneau (champ « Lien de la
+  // page »), sinon sa section du plan du site
+  _folderUrl(panelName) {
+    const href = this.getPanel(panelName)?.querySelector('a.menu_panel_item_title-link')?.getAttribute('href');
+    if (href && href !== '#') {
+      try { return new URL(href, location.origin).href; } catch (e) { /* lien invalide */ }
+    }
+    return location.origin + '/plan-du-site#' + panelName;
   }
 
   /**
