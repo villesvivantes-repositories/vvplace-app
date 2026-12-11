@@ -42,8 +42,12 @@ export class MenuManager {
   // statistiques). Menu fermé ou panneau dossier : adresse de départ.
   // Préfixe des pages article : /articles/ (vv.place) par défaut, ou valeur
   // de l'attribut data-article-path de la balise script (ex. /pages/ sur vv.plus).
-  const prefixAttr = document.querySelector('script[data-article-path]')?.getAttribute('data-article-path');
+  const appScript = document.querySelector('script[data-article-path], script[data-title-suffix]');
+  const prefixAttr = appScript?.getAttribute('data-article-path');
   this._articlePrefix = '/' + (prefixAttr || 'articles').replace(/^\/+|\/+$/g, '') + '/';
+  // Suffixe du titre d'onglet des articles ouverts dans le menu : « | Villes
+  // Vivantes » par défaut, ou attribut data-title-suffix (ex. « | VVPLUS »).
+  this._titleSuffix = ' ' + (appScript?.getAttribute('data-title-suffix') || '| Villes Vivantes').trim();
   this._initialPath = location.pathname;
   this._initialTitle = document.title;
   this._baseUrl = this._initialPath.startsWith(this._articlePrefix) ? '/' : this._initialPath;
@@ -879,7 +883,7 @@ export class MenuManager {
       document.title = this._initialTitle;
     } else if (articleUrl) {
       const h1 = this.getPanel(current)?.querySelector('.menu-article_title, h1');
-      if (h1?.textContent.trim()) document.title = h1.textContent.trim() + ' | Villes Vivantes';
+      if (h1?.textContent.trim()) document.title = h1.textContent.trim() + this._titleSuffix;
     } else if (target === this._baseUrl && this._baseUrl === this._initialPath) {
       document.title = this._initialTitle;
     }
