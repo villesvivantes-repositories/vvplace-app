@@ -38,11 +38,15 @@ export class MenuManager {
   this._onDocumentClick = this._onDocumentClick.bind(this);
 
   // Adresse de la page (11/12/2026) : quand un panneau article est ouvert, la
-  // barre d'adresse affiche /articles/<slug> (partage, favoris, bouton retour,
+  // barre d'adresse affiche <préfixe article><slug> (partage, favoris, bouton retour,
   // statistiques). Menu fermé ou panneau dossier : adresse de départ.
+  // Préfixe des pages article : /articles/ (vv.place) par défaut, ou valeur
+  // de l'attribut data-article-path de la balise script (ex. /pages/ sur vv.plus).
+  const prefixAttr = document.querySelector('script[data-article-path]')?.getAttribute('data-article-path');
+  this._articlePrefix = '/' + (prefixAttr || 'articles').replace(/^\/+|\/+$/g, '') + '/';
   this._initialPath = location.pathname;
   this._initialTitle = document.title;
-  this._baseUrl = this._initialPath.startsWith('/articles/') ? '/' : this._initialPath;
+  this._baseUrl = this._initialPath.startsWith(this._articlePrefix) ? '/' : this._initialPath;
   this._urlLock = 0;
   this._onPopState = this._onPopState.bind(this);
   window.addEventListener('popstate', this._onPopState);
@@ -844,17 +848,17 @@ export class MenuManager {
   /**
    * Adresse de la page article d'un panneau, ou null (panneau dossier).
    * Panneaux pré-rendus : lien du titre (champ CMS « Lien de la page ») ;
-   * panneaux chargés au clic : présence d'un article => /articles/<data-name>
+   * panneaux chargés au clic : présence d'un article => <préfixe><data-name>
    * (le slug de l'article est celui du dossier).
    */
   _articleUrlFor(panelName) {
     const panel = this.getPanel(panelName);
     if (!panel) return null;
-    const link = panel.querySelector('a.menu_panel_item_title-link[href*="/articles/"]');
+    const link = panel.querySelector('a.menu_panel_item_title-link[href*="' + this._articlePrefix + '"]');
     if (link) {
       try { return new URL(link.getAttribute('href'), location.origin).pathname; } catch (e) { /* lien invalide */ }
     }
-    if (panel.querySelector('.menu-article_wrap')) return '/articles/' + panelName;
+    if (panel.querySelector('.menu-article_wrap')) return this._articlePrefix + panelName;
     return null;
   }
 
@@ -888,10 +892,10 @@ export class MenuManager {
    * sans page pointent vers leur section du plan du site.
    */
   _injectBreadcrumb() {
-    if (!this._initialPath.startsWith('/articles/')) return;
+    if (!this._initialPath.startsWith(this._articlePrefix)) return;
     if (document.getElementById('vv-breadcrumb-ld')) return;
     const hist = this.navigationState.history;
-    if (!hist.length || '/articles/' + hist[hist.length - 1] !== this._initialPath) return;
+    if (!hist.length || this._articlePrefix + hist[hist.length - 1] !== this._initialPath) return;
     const origin = location.origin;
     const items = [{ name: 'Accueil', item: origin + '/' }];
     hist.forEach((panelName, i) => {
@@ -938,8 +942,8 @@ export class MenuManager {
    */
   _onPopState() {
     const path = location.pathname;
-    if (path.startsWith('/articles/')) {
-      const slug = path.split('/')[2];
+    if (path.startsWith(this._articlePrefix)) {
+      const slug = path.slice(this._articlePrefix.length).split('/')[0];
       if (slug) { this.navigateToPanel(slug); return; }
     }
     if (path === this._baseUrl) {
