@@ -892,18 +892,21 @@ export class MenuManager {
     const panel = current || null;
     const state = { vvMenu: true, panel };
     const prev = history.state;
+    // Même adresse : on conserve les paramètres (?utm_…) et l'ancre
+    const samePath = location.pathname === target;
+    const url = samePath ? target + location.search + location.hash : target;
     if (this._popping) {
       // Retour / avance du navigateur : on corrige l'entrée courante sans en créer
-      if (location.pathname !== target || prev?.panel !== panel) history.replaceState(state, '', target);
-    } else if (location.pathname !== target) {
-      history.pushState(state, '', target);
+      if (!samePath || prev?.panel !== panel) history.replaceState(state, '', url);
+    } else if (!samePath) {
+      history.pushState(state, '', url);
     } else if (!prev?.vvMenu) {
       // Entrée d'origine (chargement de la page) : on l'annote si c'est la page
       // article elle-même ; sinon on la garde (menu fermé) et on en ajoute une.
-      if (articleUrl && target === this._initialPath) history.replaceState(state, '', target);
-      else if (panel) history.pushState(state, '', target);
+      if (articleUrl && target === this._initialPath) history.replaceState(state, '', url);
+      else if (panel) history.pushState(state, '', url);
     } else if (prev.panel !== panel) {
-      history.pushState(state, '', target);
+      history.pushState(state, '', url);
     }
     if (target === this._initialPath) {
       document.title = this._initialTitle;
