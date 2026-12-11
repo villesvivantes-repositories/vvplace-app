@@ -71,6 +71,9 @@ export class MenuManager {
     this.initPanelPositions();
     this.initBasicEvents();
     this.attachCMSButtonEvents();
+    // Page article chargée directement (menu fermé, ex. vv.plus) : fil d'Ariane
+    // construit depuis la position de l'article dans le menu, sans l'ouvrir.
+    setTimeout(() => this._injectBreadcrumbFromMenu(), 1500);
     logger.success('MenuManager initialisé');
   }
 
@@ -895,17 +898,31 @@ export class MenuManager {
    * l'article : Accueil › rubrique › (catégorie) › article. Les dossiers
    * sans page pointent vers leur section du plan du site.
    */
-  _injectBreadcrumb() {
+  async _injectBreadcrumbFromMenu() {
     if (!this._initialPath.startsWith(this._articlePrefix)) return;
     if (document.getElementById('vv-breadcrumb-ld')) return;
-    const hist = this.navigationState.history;
+    const slug = this._initialPath.slice(this._articlePrefix.length).split('/')[0];
+    if (!slug) return;
+    let path = this.buildAncestorPath(slug);
+    if (!path.length && this.cmsFetchManager) {
+      try { path = await this._discoverPathByFetch(slug); } catch (e) { path = []; }
+    }
+    if (path.length) this._injectBreadcrumb(path);
+  }
+
+  _injectBreadcrumb(path) {
+    if (!this._initialPath.startsWith(this._articlePrefix)) return;
+    if (document.getElementById('vv-breadcrumb-ld')) return;
+    const hist = path || this.navigationState.history;
     if (!hist.length || this._articlePrefix + hist[hist.length - 1] !== this._initialPath) return;
     const origin = location.origin;
     const items = [{ name: 'Accueil', item: origin + '/' }];
     hist.forEach((panelName, i) => {
       const isLast = i === hist.length - 1;
       const name = isLast
-        ? (this.getPanel(panelName)?.querySelector('.menu-article_title, h1')?.textContent.trim() || this._panelLabel(panelName))
+        ? (this.getPanel(panelName)?.querySelector('.menu-article_title, h1')?.textContent.trim()
+          || (path && document.querySelector('.menu-article_title, h1')?.textContent.trim())
+          || this._panelLabel(panelName))
         : this._panelLabel(panelName);
       if (!name) return;
       items.push({ name, item: isLast ? origin + this._initialPath : this._folderUrl(panelName) });
